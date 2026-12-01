@@ -178,3 +178,46 @@ TEST_F(CQELSAdapterTest, ExistingDatastoreIsDeleted) {
 
     EXPECT_TRUE(adapter_->deleteDataStore());
 }
+
+/**
+ * @brief A query that gives no more results after an engine error (410) is reported once and not
+ * fetched again, so the log is not flooded on every incoming message.
+ */
+TEST_F(CQELSAdapterTest, FailedQueryIsReportedOnceAndNotFetchedAgain) {
+    expectRequests(*adapter_, {registerQueryRequest(QUERY, "Speed"),
+                               ExpectedRequest(http::verb::get, "/datastores/" + DATASTORE +
+                                                                    "/queries/Speed/results")
+                                   .withAcceptType("text/tab-separated-values")
+                                   .respondsWith("Query Speed gives no more results")
+                                   .failsWithStatus(410)});
+    ASSERT_TRUE(registerQuery());
+
+    testing::internal::CaptureStderr();
+    EXPECT_EQ(adapter_->queryData(QUERY, QueryLanguageType::CQELS), "");
+    EXPECT_EQ(adapter_->queryData(QUERY, QueryLanguageType::CQELS), "");  // no second request
+    const std::string log = testing::internal::GetCapturedStderr();
+
+    EXPECT_NE(log.find("CQELS query Speed gives no more results"), std::string::npos) << log;
+    EXPECT_NE(log.find("-X reset_ds"), std::string::npos) << log;
+}
+
+/**
+ * @brief Other errors (here 500; network errors give no status) do not stop fetching the query.
+ */
+TEST_F(CQELSAdapterTest, OtherErrorsKeepFetchingTheQuery) {
+    const std::string results = R"({"results":{"bindings":[]}})";
+    const auto resultsRequest = [&]() {
+        return ExpectedRequest(http::verb::get,
+                               "/datastores/" + DATASTORE + "/queries/Speed/results")
+            .withAcceptType("text/tab-separated-values");
+    };
+    expectRequests(*adapter_, {registerQueryRequest(QUERY, "Speed"),
+                               resultsRequest().respondsWith("boom").failsWithStatus(500),
+                               resultsRequest().respondsWith("").fails(),
+                               resultsRequest().respondsWith(results)});
+    ASSERT_TRUE(registerQuery());
+
+    EXPECT_EQ(adapter_->queryData(QUERY, QueryLanguageType::CQELS), "");
+    EXPECT_EQ(adapter_->queryData(QUERY, QueryLanguageType::CQELS), "");
+    EXPECT_EQ(adapter_->queryData(QUERY, QueryLanguageType::CQELS), results);
+}

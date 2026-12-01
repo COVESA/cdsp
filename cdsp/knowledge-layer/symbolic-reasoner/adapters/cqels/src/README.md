@@ -70,6 +70,7 @@ graph LR;
 - **Results**:
   - A `.cqels` file in the `queries.output` folder returns the results of the registered query with the same text, as SPARQL JSON.
   - Each call returns the rows that came in since the previous call.
+  - A query that gives no more results after an engine error (`410` from the service) is logged once and not fetched again. To run it again, restart the Knowledge Layer with `-X reset_ds`, so it gets a new datastore. The compose files start it with this option, so restarting its container is enough.
 
 ## Interface Mapping
 

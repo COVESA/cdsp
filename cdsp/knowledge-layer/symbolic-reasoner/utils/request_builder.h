@@ -23,7 +23,7 @@ class RequestBuilder {
     virtual RequestBuilder& setAcceptType(const std::string& accept_type);
     virtual RequestBuilder& setBody(const std::string& body);
     virtual bool sendRequest(std::map<std::string, std::string>* headers = nullptr,
-                             std::string* response_body = nullptr);
+                             std::string* response_body = nullptr, int* status = nullptr);
     virtual ~RequestBuilder() = default;
 
    private:

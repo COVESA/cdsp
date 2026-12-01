@@ -1,5 +1,6 @@
 package org.covesa.cdsp.cqels;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -110,6 +111,46 @@ class StreamControllerIntegrationTest {
         // 1 + 100 + 10: the window up to 10:00:02 with the late element
         String all = awaitValue(id, "111");
         assertTrue(all.contains("\"111\""), all);
+    }
+
+    /**
+     * After one evaluation over the join cap of the engine (WindowedJoinCapExceeded), the engine
+     * gives no more results for the query, also for later data (CQELS4J issue 138). The results
+     * call reports this with 410 instead of 200 without rows, also on the next call. Other queries
+     * of the session keep working.
+     */
+    @Test
+    void queryAfterAnEngineErrorAnswersGone() throws Exception {
+        // The two patterns share no variable: one element with 400 + 400 triples gives
+        // 400 x 400 = 160000 bindings, over the cap of 100000
+        String pairs = register("""
+                PREFIX ex: <http://ex.org/>
+                REGISTER QUERY Pairs AS
+                SELECT ?a ?b
+                FROM STREAM Signals [RANGE 3s]
+                WHERE { STREAM Signals { ?x ex:p ?a . ?y ex:q ?b . } FILTER(?a = 1 && ?b = 1) }
+                """);
+        String speed = register(QUERY);
+        StringBuilder large = new StringBuilder();
+        for (int i = 1; i <= 400; i++) {
+            large.append("<http://ex.org/x").append(i).append("> <http://ex.org/p> ").append(i).append(" .\n");
+            large.append("<http://ex.org/y").append(i).append("> <http://ex.org/q> ").append(i).append(" .\n");
+        }
+        push("2026-10-30T10:00:01.000Z", large.toString());
+        push("2026-10-30T10:00:21.000Z", "<http://ex.org/car1> <http://ex.org/speed> 100 .");
+
+        int status = 200;
+        for (int i = 0; i < 50 && status == 200; i++) { // the engine sees the element after the reorder tolerance
+            status = mvc.perform(get("/datastores/ds-stream/queries/" + pairs + "/results")).andReturn()
+                    .getResponse().getStatus();
+            Thread.sleep(100);
+        }
+        assertEquals(410, status);
+        String reason = mvc.perform(get("/datastores/ds-stream/queries/" + pairs + "/results"))
+                .andExpect(status().isGone()) // stays failed
+                .andReturn().getResponse().getContentAsString();
+        assertTrue(reason.contains("WindowedJoinCapExceeded"), reason);
+        assertTrue(awaitValue(speed, "100").contains("\"100\""), "the other query still gives results");
     }
 
     @Test

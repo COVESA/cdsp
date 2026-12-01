@@ -36,6 +36,7 @@ class CQELSAdapter : public IReasonerAdapter {
     std::string data_store_;
     std::map<std::string, std::string> query_ids_;
     std::set<std::string> streams_;
+    std::set<std::string> failed_query_ids_;
 };
 
 #endif  // CQELS_ADAPTER_H

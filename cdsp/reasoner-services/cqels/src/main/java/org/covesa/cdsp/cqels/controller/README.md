@@ -65,7 +65,7 @@ graph LR;
 ## Conventions
 
 - **Lookup:** every endpoint below `/datastores/{name}` gets the session from `SessionRegistry` and returns `404` if it does not exist.
-- **Errors:** invalid input (Turtle, SPARQL, CQELS-QL, `eventTime`) returns `400` with the reason in the body.
+- **Errors:** invalid input (Turtle, SPARQL, CQELS-QL, `eventTime`) returns `400` with the reason in the body. The results of a query that gives no more results after an engine error return `410` with the error, once the rows from before the error are fetched.
 - **No logic here:** ordering of stream elements, result buffering and the engine lifecycle live in the `service` package. The controllers only parse, delegate and format.
 
 ## Typical call order

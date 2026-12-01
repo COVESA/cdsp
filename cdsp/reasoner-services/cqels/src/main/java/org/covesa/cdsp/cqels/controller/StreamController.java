@@ -20,6 +20,8 @@ import org.eclipse.rdf4j.rio.RDFFormat;
 import org.eclipse.rdf4j.rio.Rio;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -108,7 +110,9 @@ public class StreamController {
      * @param name the session (datastore) name
      * @param id   the query id returned at registration
      * @return 200 with the results as SPARQL JSON, 404 if the session or query does
-     *         not exist
+     *         not exist, 410 with the reason once the query gives no more results
+     *         after an engine error (results from before the error come first, with
+     *         200)
      */
     @GetMapping(value = "/datastores/{name}/queries/{id}/results", produces = "application/sparql-results+json")
     public ResponseEntity<String> results(@PathVariable String name, @PathVariable String id) {
@@ -116,7 +120,13 @@ public class StreamController {
         if (results.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
-        return ResponseEntity.ok(toSparqlJson(results.get()));
+        Session.Results r = results.get();
+        if (r.failure() != null && r.rows().isEmpty()) {
+            return ResponseEntity.status(HttpStatus.GONE).contentType(MediaType.TEXT_PLAIN)
+                    .body("Query " + id + " gives no more results after an engine error. "
+                            + "Start a new session to run it again. Error: " + r.failure());
+        }
+        return ResponseEntity.ok(toSparqlJson(r));
     }
 
     /**

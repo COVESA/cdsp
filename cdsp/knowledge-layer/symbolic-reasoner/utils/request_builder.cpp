@@ -87,11 +87,13 @@ RequestBuilder& RequestBuilder::setBody(const std::string& body) {
  *
  * @param headers Receives the response headers, if not null.
  * @param response_body Receives the response body, if not null.
+ * @param status Receives the HTTP status of the answer, if not null. Not written on a network
+ * error.
  * @return true if the server answered with 200, 201 or 204; false on any other status or on a
  * network error.
  */
 bool RequestBuilder::sendRequest(std::map<std::string, std::string>* headers,
-                                 std::string* response_body) {
+                                 std::string* response_body, int* status) {
     net::io_context ioc;
     tcp::resolver resolver(ioc);
     tcp::socket socket(ioc);
@@ -123,6 +125,10 @@ bool RequestBuilder::sendRequest(std::map<std::string, std::string>* headers,
         beast::flat_buffer buffer;
         http::response<http::string_body> res;
         http::read(socket, buffer, res);
+
+        if (status != nullptr) {
+            *status = res.result_int();
+        }
 
         // Capture the response body
         if (response_body != nullptr) {

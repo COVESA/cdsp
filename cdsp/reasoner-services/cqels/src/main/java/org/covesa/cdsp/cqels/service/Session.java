@@ -58,7 +58,7 @@ public class Session {
         CqelsQueryDefinition definition = CqelsQueryParser.parseCqelsQL(cqelsQl);
         definition.getStreams().keySet().forEach(engine::getOrCreateStream);
         ResultBuffer buffer = new ResultBuffer(definition.getSelectVariables(), resultsBufferSize);
-        String id = engine.registerCqelsQuery(cqelsQl, buffer::add);
+        String id = engine.registerCqelsQuery(cqelsQl, buffer);
         buffer.queryId = id;
         buffers.put(id, buffer);
         return id;
@@ -114,10 +114,16 @@ public class Session {
      * Takes the results of a query since the last call.
      *
      * @param queryId the id returned at registration
-     * @return the query's variables and results, or empty if the query is unknown
+     * @return the query's variables, results and error, or empty if the query is
+     *         unknown
      */
     public Optional<Results> drainResults(String queryId) {
-        return Optional.ofNullable(buffers.get(queryId)).map(b -> new Results(b.variables, b.drain()));
+        // Read the error before draining: the engine adds rows before it reports the
+        // error, so all rows from before the error are then in this drain.
+        return Optional.ofNullable(buffers.get(queryId)).map(b -> {
+            String failure = b.failure();
+            return new Results(b.variables, b.drain(), failure);
+        });
     }
 
     /**
@@ -125,8 +131,9 @@ public class Session {
      *
      * @param variables the query's SELECT variables
      * @param rows      the result rows, oldest first, variable name to value
+     * @param failure   why the query gives no more results, or null while it works
      */
-    public record Results(List<String> variables, List<Map<String, Object>> rows) {
+    public record Results(List<String> variables, List<Map<String, Object>> rows, String failure) {
     }
 
     /**

@@ -51,6 +51,12 @@ struct ExpectedRequest {
         succeeds = false;
         return *this;
     }
+    /** Fails with this HTTP status; the adapter must then ask for the status. */
+    ExpectedRequest& failsWithStatus(int value) {
+        succeeds = false;
+        status = value;
+        return *this;
+    }
 
     http::verb method;
     std::string target;
@@ -60,6 +66,7 @@ struct ExpectedRequest {
     std::optional<std::string> body;
     std::optional<std::string> response_body;
     std::optional<std::map<std::string, std::string>> response_headers;
+    std::optional<int> status;
     bool succeeds = true;
 };
 
@@ -106,8 +113,16 @@ void expectRequests(MockAdapter& adapter, const std::vector<ExpectedRequest>& re
             request.response_body ? testing::Matcher<std::string*>(testing::NotNull())
                                   : testing::IsNull();
 
-        EXPECT_CALL(*builder, sendRequest(headers_matcher, body_matcher))
-            .WillOnce([request](std::map<std::string, std::string>* headers, std::string* body) {
+        // The status is only checked when the request sets it; adapters may always ask for it
+        const testing::Matcher<int*> status_matcher =
+            request.status ? testing::Matcher<int*>(testing::NotNull()) : testing::_;
+
+        EXPECT_CALL(*builder, sendRequest(headers_matcher, body_matcher, status_matcher))
+            .WillOnce([request](std::map<std::string, std::string>* headers, std::string* body,
+                                int* status) {
+                if (request.status) {
+                    *status = *request.status;
+                }
                 if (request.response_headers) {
                     *headers = *request.response_headers;
                 }

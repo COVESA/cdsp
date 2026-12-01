@@ -146,7 +146,8 @@ bool CQELSAdapter::loadRules(const std::string& rules, const std::string& conten
  * @param query The query text. A CQELS-QL query must be registered with loadRules before.
  * @param query_language_type The language of the query.
  * @param accept_type The format of the result.
- * @return The query result, or an empty string on error.
+ * @return The query result, or an empty string on error. A CQELS-QL query that gives no more
+ * results after an engine error (410 from the server) is reported once and not fetched again.
  */
 std::string CQELSAdapter::queryData(const std::string& query,
                                     const QueryLanguageType& query_language_type,
@@ -175,16 +176,30 @@ std::string CQELSAdapter::queryData(const std::string& query,
         return "";
     }
 
+    if (failed_query_ids_.count(query_id->second) > 0) {
+        return "";
+    }
+
     const std::string target =
         "/datastores/" + data_store_ + "/queries/" + query_id->second + "/results";
 
-    return createRequestBuilder()
-                   ->setMethod(http::verb::get)
-                   .setTarget(target)
-                   .setAcceptType(queryAcceptTypeToString(accept_type))
-                   .sendRequest(nullptr, &response_body)
-               ? response_body
-               : "";
+    int status = 0;
+    if (createRequestBuilder()
+            ->setMethod(http::verb::get)
+            .setTarget(target)
+            .setAcceptType(queryAcceptTypeToString(accept_type))
+            .sendRequest(nullptr, &response_body, &status)) {
+        return response_body;
+    }
+    if (status == static_cast<int>(http::status::gone)) {
+        // The server keeps the query failed for good, so asking again would only repeat the error
+        failed_query_ids_.insert(query_id->second);
+        std::cerr << "CQELS query " << query_id->second
+                  << " gives no more results and is not fetched again. Restart the Knowledge "
+                     "Layer with -X reset_ds to run it in a new session."
+                  << std::endl;
+    }
+    return "";
 }
 
 bool CQELSAdapter::deleteDataStore() {

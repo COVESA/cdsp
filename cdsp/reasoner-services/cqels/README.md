@@ -52,13 +52,14 @@ The service exposes a REST API on port `12110`:
 | `/datastores/{name}/streams/{stream}?eventTime=...` | POST   | Push one stream element (Turtle) observed at `eventTime`                                          |
 | `/datastores/{name}/queries/{id}/results`           | GET    | Results of a query since the last call, as SPARQL JSON                                            |
 
-Invalid input returns `400` with the reason, an unknown datastore or query returns `404`.
+Invalid input returns `400` with the reason, an unknown datastore or query returns `404`. A query that gives no more results after an engine error returns `410` with the error, see [Limitations](#limitations).
 
 ### Continuous queries
 
 - The query id is the name after `REGISTER QUERY`.
 - Register the queries before pushing the first stream element. The streams named in a query are created at registration.
 - Each result is returned once: a call to `/results` returns the rows that came in since the previous call.
+- After an engine error, `/results` first returns the rows from before the error, then `410` on every call. The query stays failed until its datastore is deleted and created again.
 
 ### Stream elements and event time
 
@@ -98,7 +99,7 @@ Limits of `cqels-engine` `2.0.0-alpha.22` that matter for CDSP:
 
 - **Aggregates need a newer element.** An aggregate over a `[RANGE]` window gives the result of a window only when a newer element arrives. The last window gives no result while no new data comes, for example when the vehicle stops sending. The reorder buffer does not change this.
 - **`LATENESS` only works on single-stream `[RANGE]` aggregates.** Joins and plain windowed SELECTs reject it, so the service uses its own reorder buffer.
-- **Windowed joins are limited to 100000 intermediate results.** The limit is counted before `FILTER`, and triple patterns that share no variable multiply. Over the limit the engine logs `WindowedJoinCapExceeded` and the results of that evaluation are lost. The limit can be changed with the JVM property `cqels.join.crossProductCap`. Queries that join many elements of one window, for example separate observations per signal matched by time, reach it at a few elements per second. The Knowledge Layer therefore groups the signals of one moment into one stream element (a frame) for CQELS, when the model configuration sets `frames`.
+- **Windowed joins are limited to 100000 intermediate results.** The limit is counted before `FILTER`, and triple patterns that share no variable multiply. Over the limit the engine reports `WindowedJoinCapExceeded` and gives no more results for the query, also for later data far under the limit ([CQELS4J #138](https://github.com/cqels/CQELS4J/issues/138)). The service logs the error and `/results` returns `410` for that query; registering the query again in the same datastore reads the earlier elements again and can fail again, so only a new datastore helps. The limit can be changed with the JVM property `cqels.join.crossProductCap`. Queries that join many elements of one window, for example separate observations per signal matched by time, reach it at a few elements per second. The Knowledge Layer therefore groups the signals of one moment into one stream element (a frame) for CQELS, when the model configuration sets `frames`.
 - **Numbers come back as Java values.** For example, an `xsd:integer` input comes back as `xsd:long` and an `xsd:float` input as `xsd:double`. The value itself is unchanged.
 - Other limits of the engine (for example `xsd:dateTime` subtraction unbound) are listed in the CQELS4J issues.
 

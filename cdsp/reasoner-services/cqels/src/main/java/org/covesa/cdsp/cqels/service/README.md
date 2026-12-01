@@ -55,7 +55,7 @@ graph LR;
 | `SessionRegistry` | Spring service. Keeps one `Session` per datastore name, each with its own in-memory `CQELSEngine`. Reads the settings `cqels.results-buffer-size` and `cqels.reorder-tolerance`. Every 100 ms it releases held stream elements in all sessions; at shutdown it closes all engines. |
 | `Session`         | One engine with its streams, continuous queries and buffers. Registers queries (creating their streams first, because the engine only accepts queries on existing streams), pushes stream elements through the reorder buffer, and hands out the buffered results.                 |
 | `ReorderBuffer`   | Holds the elements of one stream and releases them in event-time order: once the stream is the tolerance ahead, or once they have waited the tolerance in real time. An element older than one already released is passed on at once with a warning.                               |
-| `ResultBuffer`    | Keeps the result rows of one query until they are fetched. Bounded: when full, the oldest rows are dropped, with one warning until the next fetch.                                                                                                                                 |
+| `ResultBuffer`    | Listener of one query: keeps its result rows until they are fetched, and the engine error after which the query gives no more results. Bounded: when full, the oldest rows are dropped, with one warning until the next fetch.                                                     |
 
 ## Example: ReorderBuffer
 
@@ -82,11 +82,11 @@ The engine sees 1700, 2000, 2600, 3100 in event-time order, although 1700 arrive
 1. `SessionRegistry.create` builds the engine. The engine is started with the first pushed element, so queries are registered before it runs.
 2. `Session.registerQuery` parses the CQELS-QL query, creates its streams and a `ResultBuffer`, and registers the query with the buffer as its listener. The query id is the `REGISTER QUERY` name.
 3. `Session.push` adds the element to the stream's `ReorderBuffer` and pushes whatever it releases to the engine. `SessionRegistry` calls `Session.releaseDue` every 100 ms for elements that waited long enough.
-4. The engine writes result rows to the `ResultBuffer`; `Session.drainResults` takes them out, so each row is returned once.
+4. The engine writes result rows to the `ResultBuffer`; `Session.drainResults` takes them out, so each row is returned once. After an engine error (`onError`), the buffer keeps the error and `drainResults` returns it with every call.
 5. `SessionRegistry.delete` closes the engine. Elements still held in a `ReorderBuffer` are dropped, because their results can no longer be fetched.
 
 ## Thread safety
 
 - `Session.push`, `Session.releaseDue` and `Session.close` are `synchronized` on the session, so the scheduler and the REST requests never push to the engine at the same time, and nothing is pushed after the engine is closed.
-- `ResultBuffer` is written by the engine's threads and read by the REST requests; `add` and `drain` are `synchronized`.
+- `ResultBuffer` is written by the engine's threads and read by the REST requests; `onResult` and `drain` are `synchronized`, the error is a `volatile` field. `Session.drainResults` reads the error before it drains: the engine adds rows before it reports the error, so the rows from before the error are always fetched before the first `410`.
 - The session and buffer maps are `ConcurrentHashMap`s.
