@@ -114,7 +114,7 @@ car:RuleLargeAngleChange a sh:NodeShape ;
                 FILTER(?pt2_trimmed > ?pt1_trimmed)
                 
                 BIND(ABS(xsd:float(?angle1) - xsd:float(?angle2)) AS ?angle_diff)
-                FILTER(?angle_diff > 180)
+                FILTER(?angle_diff > 210)
                 
                 BIND(IRI(CONCAT("http://example.ontology.com/car#LargeAngleChange_", ?pt1_trimmed, "_", ?pt2_trimmed)) AS ?lac)
             }
