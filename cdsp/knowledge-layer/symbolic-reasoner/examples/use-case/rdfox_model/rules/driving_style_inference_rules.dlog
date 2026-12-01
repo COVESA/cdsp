@@ -3,7 +3,7 @@
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
  
 #time_widonw: 6s
-#Angle > 180
+#Angle > 210
 #speed > 10
 # explanination of the algorithm
 # observation: d d d d d d (c)

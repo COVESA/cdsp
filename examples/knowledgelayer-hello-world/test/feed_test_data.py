@@ -14,8 +14,8 @@ avoiding both the 0.2s poll-race (a signal landing right on a poll boundary
 can be silently missed) and second-level timestamp mismatches between signals
 that some rules require to align exactly (e.g. FixPoint's lat/long match).
 
-The angle swing (diff=220) clears the thresholds of all reasoners: RDF4J's
-rules require > 180, RDFox's rules and the CQELS query require > 210.
+The angle swing (diff=220) clears the threshold of all reasoners: their rules
+and the CQELS query require > 210.
 
 Requires: iotdb-service, information-layer, knowledge-layer(-rdf4j, -rdfox or
 -cqels), and the reasoner service already running (docker compose up ...).
@@ -103,7 +103,7 @@ async def main():
         print("--- waiting 2s (within RDF4J's 3s window, distinct second) ---")
         await asyncio.sleep(2)
 
-        print("=== large angle swing (diff=220 > 210 rdfox / 180 rdf4j), moved location, still high speed ===")
+        print("=== large angle swing (diff=220 > 210), moved location, still high speed ===")
         angle_swing = dict(BASELINE_SIGNALS)
         angle_swing["Chassis.SteeringWheel.Angle"] = -120
         angle_swing["CurrentLocation.Latitude"] = 52.6
