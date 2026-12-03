@@ -121,7 +121,7 @@ The [Reasoner client](./connector/websocket-client/README.md) integrates with bo
 
 ### WebSocket Server and Reasoner Configuration
 
-The project requires certain environment variables to work with the WebSocket server and the reasoner server. By default, the WebSocket client connects to the WebSocket server located in the [`information-layer`](../information-layer/README.md). Three reasoning engines are supported: **RDFox**, **RDF4J** and **CQELS** (see [Choosing a Reasoning Engine](#choosing-a-reasoning-engine)).
+The project requires certain environment variables to work with the WebSocket server and the reasoner server. By default, the WebSocket client connects to the WebSocket server located in the [`information-layer`](../information-layer/README.md). Three reasoning engines are supported: **CQELS** (default), **RDF4J** and **RDFox** (see [Choosing a Reasoning Engine](#choosing-a-reasoning-engine)).
 
 - **HOST_WEBSOCKET_SERVER:** Specifies the hostname of the WebSocket server. The default is `127.0.0.1`.
 - **PORT_WEBSOCKET_SERVER:** Specifies the port for connecting to the WebSocket server. The default is `8080`.
@@ -132,7 +132,7 @@ The project requires certain environment variables to work with the WebSocket se
 - **AUTH_REASONER_SERVER_BASE64:** Base64-encoded credentials for reasoner authentication. The default is `cm9vdDphZG1pbg==` (`root:admin` in base64). Required for RDFox; ignored by RDF4J and CQELS.
 - **REASONER_DATASTORE_NAME:** Data store used in the reasoner server to store the generated data. The default is `ds-test`.
 - **REASONER_ORIGIN_SYSTEM_NAME:** Origin system name for the reasoner server used to identify the source of the data. The default is `SemanticReasoner`.
-- **MODEL_CONFIGURATION_PATH:** Path to the model configuration folder used by the reasoner client. The default is `/symbolic-reasoner/examples/use-case/rdfox_model/`. In the Docker Compose setup it is set per profile by the compose file (`rdfox_model/`, `rdf4j_model/` or `cqels_model/`).
+- **MODEL_CONFIGURATION_PATH:** Path to the model configuration folder used by the reasoner client. The default is `/symbolic-reasoner/examples/use-case/cqels_model/` (CQELS is the default engine). In the Docker Compose setup it is set per profile by the compose file (`cqels_model/`, `rdf4j_model/` or `rdfox_model/`).
 
 At start-up the client prints the configuration it uses (credentials only as set or not set). If it cannot reach the WebSocket server or the reasoner, the error names the host, port and the variables to check.
 
@@ -165,13 +165,15 @@ The reasoning engine is selected via the `inference_engine` field in `model_conf
 
 | Engine | `inference_engine` | Docker service | Model path (main setup) | Model path (Hello World example) |
 |--------|-------------------|----------------|-------------------------|----------------------------------|
-| RDFox  | `"RDFox"`  | `rdfox-service` (requires license) | `/symbolic-reasoner/examples/use-case/rdfox_model/` | `KL-config/rdfox_model/` |
+| CQELS (default) | `"CQELS"`  | `cqels-reasoner-service` | `/symbolic-reasoner/examples/use-case/cqels_model/` | `KL-config/cqels_model/` |
 | RDF4J  | `"RDF4J"`  | `rdf4j-stream-reasoner-service` | `/symbolic-reasoner/examples/use-case/rdf4j_model/` | `KL-config/rdf4j_model/` |
-| CQELS  | `"CQELS"`  | `cqels-reasoner-service` | `/symbolic-reasoner/examples/use-case/cqels_model/` | `KL-config/cqels_model/` |
+| RDFox  | `"RDFox"`  | `rdfox-service` (requires license) | `/symbolic-reasoner/examples/use-case/rdfox_model/` | `KL-config/rdfox_model/` |
 
 Files that are the same for every engine (required signals, SHACL shapes, ontologies, Triple Assembler helper queries) live once in `symbolic-reasoner/examples/use-case/shared/`. See the [use-case README](./symbolic-reasoner/examples/use-case/README.md#folder-layout).
 
 To switch engines, set `HOST_REASONER_SERVER` to the target service and point `MODEL_CONFIGURATION_PATH` to the corresponding model directory. No code changes are required.
+
+CQELS is a stream reasoner and behaves differently from RDFox and RDF4J, for example it gives results only when new data arrives. See the [differences to RDFox and RDF4J](./symbolic-reasoner/adapters/cqels/README.md#differences-to-rdfox-and-rdf4j).
 
 - RDFox uses Datalog rules (`.dlog`) and requires a license file. See [docker/README.md](/docker/README.md#rdfox-restful-api).
 - RDF4J uses SHACL `sh:SPARQLRule` CONSTRUCT patterns (`.shacl`) and requires no license. See the [RDF4J service README](../reasoner-services/rdf4j/README.md).

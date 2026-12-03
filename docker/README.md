@@ -201,7 +201,7 @@ e16c8ed4ed42   cdsp-iotdb-service              "/usr/bin/dumb-init …"   23 min
 
 ## Websocket client (CDSP - knowledge layer) docker image build setup
 
-The Knowledge Layer needs a symbolic reasoner backend. Three are supported, selected via a Docker Compose profile: [`rdfox`](#rdfox-restful-api) (commercial, requires a license), [`rdf4j`](#rdf4j-reasoner) (open-source, no license required, default choice for a quick start) or [`cqels`](#cqels-reasoner) (open-source stream reasoner, no license required).
+The Knowledge Layer needs a symbolic reasoner backend. Three are supported, selected via a Docker Compose profile: [`cqels`](#cqels-reasoner) (open-source stream reasoner, no license required, the default), [`rdf4j`](#rdf4j-reasoner) (open-source, no license required) or [`rdfox`](#rdfox-restful-api) (commercial, requires a license). What differs with CQELS is listed in the [CQELS adapter README](../cdsp/knowledge-layer/symbolic-reasoner/adapters/cqels/README.md#differences-to-rdfox-and-rdf4j).
 
 ### RDFox RESTful API
 
@@ -369,7 +369,22 @@ RUN update-ca-certificates
 
 The reasoner services (`rdfox-init`, `rdfox-service`, `rdf4j-stream-reasoner-service`, `cqels-reasoner-service`) and the corresponding `knowledge-layer-rdfox` / `knowledge-layer-rdf4j` / `knowledge-layer-cqels` service are gated behind the `rdfox`, `rdf4j` and `cqels` [profiles](https://docs.docker.com/compose/how-tos/profiles/), so a profile must be selected with `--profile` to start them.
 
-Start the containers with the open-source RDF4J reasoner:
+Start the containers with the open-source CQELS stream reasoner, the default:
+
+```shell
+$ sudo docker compose -f docker-compose-cdsp.yml --profile cqels up -d
+# [+] Running 4/5
+#  ⠴ Network cdsp_default               Created
+#  ✔ Container vissr_container_volumes  Started
+#  ✔ Container iotdb-service            Started
+#  ✔ Container app_redis                Started
+#  ✔ Container vissv2server             Started
+#  ✔ Container cqels-reasoner-service   Started
+#  ✔ Container information-layer        Started
+#  ✔ Container knowledge-layer          Started
+```
+
+Or with the open-source RDF4J reasoner:
 
 ```shell
 $ sudo docker compose -f docker-compose-cdsp.yml --profile rdf4j up -d
@@ -407,13 +422,13 @@ An easy fix can be to run the same startup command again.
 Stop and remove the containers (use the same `--profile` flag you started with):
 
 ```shell
-$ sudo docker compose -f docker-compose-cdsp.yml --profile rdf4j down
+$ sudo docker compose -f docker-compose-cdsp.yml --profile cqels down
 # [+] Running 5/5
 #  ✔ Container vissv2server             Removed
 #  ✔ Container app_redis                Removed
 #  ✔ Container iotdb-service            Removed
 #  ✔ Container vissr_container_volumes  Removed
-#  ✔ Container rdf4j-stream-reasoner-service   Removed
+#  ✔ Container cqels-reasoner-service   Removed
 #  ✔ Container information-layer        Removed
 #  ✔ Container knowledge-layer          Removed
 #  ✔ Network cdsp_default               Removed

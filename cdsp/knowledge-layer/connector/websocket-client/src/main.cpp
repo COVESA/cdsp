@@ -29,7 +29,6 @@ const std::string DEFAULT_AUTH_REASONER_SERVER_BASE64 =
 const std::string DEFAULT_REASONER_DATASTORE_NAME = "ds-test";
 const std::string DEFAULT_REASONER_ORIGIN_SYSTEM_NAME = "SemanticReasoner";
 bool RESET_REASONER_DATASTORE = false;
-const std::string DEFAULT_MODEL_CONFIGURATION_PATH = getPathToUseCases();
 
 void printBanner() {
     std::cout << "\033[1;36m"  // Bright blue color
@@ -134,10 +133,10 @@ void displayEnvVariables() {
               << "\n";
 
     std::cout << std::left << std::setw(35) << "MODEL_CONFIGURATION_PATH" << std::setw(65)
-              << "Path to the model configuration directory containing model_config.json"
+              << "Model configuration directory (contains model_config.json)"
               << std::setw(40)
               << Helper::getEnvVariable("MODEL_CONFIGURATION_PATH",
-                                        DEFAULT_MODEL_CONFIGURATION_PATH)
+                                        getPathToUseCases())
               << "\n";
 }
 
@@ -198,7 +197,7 @@ int main(int argc, char* argv[]) {
             DEFAULT_HOST_WEB_SOCKET_SERVER, DEFAULT_PORT_WEB_SOCKET_SERVER,
             DEFAULT_TARGET_WEB_SOCKET_SERVER, DEFAULT_REASONER_SERVER, DEFAULT_PORT_REASONER_SERVER,
             DEFAULT_AUTH_REASONER_SERVER_BASE64, DEFAULT_REASONER_DATASTORE_NAME,
-            DEFAULT_REASONER_ORIGIN_SYSTEM_NAME, DEFAULT_MODEL_CONFIGURATION_PATH);
+            DEFAULT_REASONER_ORIGIN_SYSTEM_NAME, getPathToUseCases());
 
         std::cout << SystemConfigurationService::describeSystemConfig(system_config) << std::endl;
 

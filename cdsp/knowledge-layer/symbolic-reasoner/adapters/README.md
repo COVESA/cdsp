@@ -360,7 +360,7 @@ If your reasoner runs as an external service, put it in `cdsp/reasoner-services/
 
 | Variable                   | Description               | Default                                                   |
 | -------------------------- | ------------------------- | --------------------------------------------------------- |
-| `MODEL_CONFIGURATION_PATH` | Path to model_config.json | `/symbolic-reasoner/examples/use-case/my_reasoner_model/` |
+| `MODEL_CONFIGURATION_PATH` | Path to model_config.json | `/symbolic-reasoner/examples/use-case/cqels_model/`       |
 | `HOST_REASONER_SERVER`     | Reasoner server host      | `127.0.0.1`                                               |
 | `PORT_REASONER_SERVER`     | Reasoner server port      | `12110`                                                   |
 | `REASONER_DATASTORE_NAME`  | Data store name           | `ds-test`                                                 |
@@ -368,15 +368,15 @@ If your reasoner runs as an external service, put it in `cdsp/reasoner-services/
 ### Usage
 
 ```bash
+# Use CQELS reasoner (default)
+./reasoner_client
+
 # Use RDF4J reasoner
 export MODEL_CONFIGURATION_PATH=/symbolic-reasoner/examples/use-case/rdf4j_model/
 ./reasoner_client
 
-# Use CQELS reasoner
-export MODEL_CONFIGURATION_PATH=/symbolic-reasoner/examples/use-case/cqels_model/
-./reasoner_client
-
-# Use RDFox reasoner (default)
+# Use RDFox reasoner
+export MODEL_CONFIGURATION_PATH=/symbolic-reasoner/examples/use-case/rdfox_model/
 ./reasoner_client
 
 # Use custom reasoner

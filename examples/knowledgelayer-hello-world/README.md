@@ -35,9 +35,9 @@ Live VSS data from the current drive made accessible in the [Information Layer S
   write and subscribe capabilities to VSS data via a websocket server
 - **Connector:** [Knowledge Layer Connector](../../cdsp/knowledge-layer/connector/README.md) - Connects Knowledge Layer to Information Layer via websocket client and manages data tasks within Knowledge Layer
 - **Convertor:** [JSON-RDF-Converter](../../cdsp/knowledge-layer/connector/json-rdf-convertor/README.md) - Converts tree-like data (json) into graph data (RDF) and vice versa
-- **Reasoner Adapter:** [RDF4J](../../cdsp/reasoner-services/rdf4j/README.md) (default, open-source), [RDFox](../../cdsp/knowledge-layer/symbolic-reasoner/README.md) (requires commercial license) or [CQELS](../../cdsp/knowledge-layer/symbolic-reasoner/adapters/cqels/README.md) (open-source stream reasoner) adapter - Selected via `model_config.json`
-- **Rules Language:** [SHACL](https://www.w3.org/TR/shacl/) `sh:SPARQLRule` (RDF4J, default), [Datalog](https://en.wikipedia.org/wiki/Datalog) (RDFox) or a continuous CQELS-QL query (CQELS) - Allows describing IF-ELSE like rules in a data-near language
-- **Knowledge Graph and Reasoner:** [RDF4J](../../cdsp/reasoner-services/rdf4j/README.md) (default) or [RDFox](../../cdsp/knowledge-layer/symbolic-reasoner/rdfox/README.md) (licensed) - Stores the transformed and newly generated graph data, reasons based on rules and graph data, potentially inferring new graph data. [CQELS](../../cdsp/reasoner-services/cqels/README.md) instead evaluates its query continuously over a time window of the incoming data
+- **Reasoner Adapter:** [CQELS](../../cdsp/knowledge-layer/symbolic-reasoner/adapters/cqels/README.md) (default, open-source stream reasoner), [RDF4J](../../cdsp/reasoner-services/rdf4j/README.md) (open-source) or [RDFox](../../cdsp/knowledge-layer/symbolic-reasoner/README.md) (requires commercial license) adapter - Selected via `model_config.json`
+- **Rules Language:** a continuous CQELS-QL query (CQELS, default), [SHACL](https://www.w3.org/TR/shacl/) `sh:SPARQLRule` (RDF4J) or [Datalog](https://en.wikipedia.org/wiki/Datalog) (RDFox) - Allows describing IF-ELSE like rules in a data-near language
+- **Knowledge Graph and Reasoner:** [CQELS](../../cdsp/reasoner-services/cqels/README.md) (default) evaluates its query continuously over a time window of the incoming data, see its [differences to RDFox and RDF4J](../../cdsp/knowledge-layer/symbolic-reasoner/adapters/cqels/README.md#differences-to-rdfox-and-rdf4j). [RDF4J](../../cdsp/reasoner-services/rdf4j/README.md) or [RDFox](../../cdsp/knowledge-layer/symbolic-reasoner/rdfox/README.md) (licensed) store the transformed and newly generated graph data and reason based on rules and graph data, potentially inferring new graph data
 
 ![The Use Case in a DIKW,logical and implementation view](KL-example-readme-graphic.png)
 
@@ -96,7 +96,7 @@ The example needs Docker Compose 2.24 or newer.
 2. Navigate to `Recordings`, select `Night drive to Luftkastellet`, and start the recording with the `Play` button. Wait until it starts playing, then stop the recording for now. This creates a broker for you, and we need its credentials next.
 3. Navigate to the `Brokers` section and open `My personal broker`.
 4. Copy the URL and API key into your local `.env` (see [Local Configuration](#local-configuration)): `REMOTIVE_LABS_BROKER_URL` and `REMOTIVE_LABS_BROKER_API_KEY`.
-5. *(Optional, only for the `rdfox` profile)* Acquire the `RDFox.lic` license file from [Oxford Semantic Technologies](https://www.oxfordsemantic.tech/) and place it in [examples/shared-config/rdfox](../shared-config/rdfox). This step is **not** required for the default RDF4J profile.
+5. *(Optional, only for the `rdfox` profile)* Acquire the `RDFox.lic` license file from [Oxford Semantic Technologies](https://www.oxfordsemantic.tech/) and place it in [examples/shared-config/rdfox](../shared-config/rdfox). This step is **not** required for the default CQELS profile.
 
 ### Run Use Case
 
@@ -107,19 +107,19 @@ The example needs Docker Compose 2.24 or newer.
 5. Start all services from the current folder ([knowledgelayer-hello-world]()). Make sure you have installed `Docker` and `Docker Compose` (2.24 or newer) and created your `.env` (see [Local Configuration](#local-configuration)).
 
    ```bash
+   docker compose --profile cqels up
+   ```
+
+   CQELS is the default reasoner: an open-source stream reasoner that does not require a license. To run with the RDF4J reasoner instead (open-source, no license):
+
+   ```bash
    docker compose --profile rdf4j up
    ```
 
-   RDF4J is the default reasoner: it is fully open-source and does not require a license. To run with the RDFox reasoner instead (requires a commercial license, see setup step above):
+   Or with the RDFox reasoner (requires a commercial license, see setup step above):
 
    ```bash
    docker compose --profile rdfox up
-   ```
-
-   To run with the CQELS stream reasoner (open-source, no license):
-
-   ```bash
-   docker compose --profile cqels up
    ```
 
    This first runs `s2dm-config-gen`, a one-shot step that (re)generates the IL/KL config files
@@ -132,11 +132,11 @@ The example needs Docker Compose 2.24 or newer.
 8. Knowledge Layer will generate triples in `KL-config/<reasoner>/output/triples` folder and the reasoner responses that are send to Information Layer in `KL-config/<reasoner>/output/reasoning_output`
 9. To stop and delete the docker containers you can use
    ```bash
-   docker compose --profile rdf4j down
+   docker compose --profile cqels down
    ```
    or, with the profile you started, for example:
    ```bash
-   docker compose --profile rdfox down
+   docker compose --profile rdf4j down
    ```
 
 ### Verifying the Setup Without Remotive Labs
