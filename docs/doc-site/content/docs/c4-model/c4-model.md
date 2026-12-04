@@ -1,8 +1,15 @@
 ---
-title: "C4 model of the Software Architecture"
+title: "Software Architecture"
 linkTitle: "Software architecture model"
 ---
+
+{{< cards >}}
+  {{< card link="#introduction" title="Learn" icon="document-text" subtitle="A quick introduction to how the project models the software architecture" tag="Getting started">}}
+  {{< card link="/cdsp/architecture/" title="Explore further" icon="document-text" subtitle="Explore an interactive C4 Model of the CDSP software architecture" >}}
+{{< /cards >}}
+
 ## Introduction
+### Visualisation
 CDSP uses the [C4 model](https://c4model.com/) for visualising the software architecture. C4 was adopted as it is easy to learn, developer friendly and is intended to be readable by the widest possible audience.
 
 If you are not familiar with the C4 model 5-10 minutes spent reading the landing page of the [C4 website](https://c4model.com/) will quickly get you up to speed on what you need to know.
@@ -25,4 +32,3 @@ The CDSP container diagram below shows the C4 containers (applications and data 
 ### Level 3: component diagrams
 The Information (IL) and Knowledge Layer (KL) Server component diagrams below show the components within the IL and KL containers:
 ![IL/KL component diagrams](https://raw.githubusercontent.com/COVESA/cdsp/refs/heads/main/diagrams/CDSP-C4-Model-KL-IL-Component-diagrams.drawio.svg "IL and KL component diagrams: Third level abstraction showing the components within the Information and Knowledge Layer Servers")
-
