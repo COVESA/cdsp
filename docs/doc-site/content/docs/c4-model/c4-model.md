@@ -4,7 +4,7 @@ linkTitle: "Software architecture model"
 ---
 
 {{< cards >}}
-  {{< card link="#introduction" title="Learn" icon="document-text" subtitle="A quick introduction to how the project models the software architecture" tag="Getting started">}}
+  {{< card link="#introduction" title="Learn" icon="document-text" subtitle="A quick introduction to how the project models the software architecture" >}}
   {{< card link="/cdsp/architecture/" title="Explore further" icon="document-text" subtitle="Explore an interactive C4 Model of the CDSP software architecture" >}}
 {{< /cards >}}
 
