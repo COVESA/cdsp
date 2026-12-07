@@ -4,6 +4,9 @@
 # VSCode Settings
 .vscode
 
+# CMake build folder at the repository root (default build folder of IDE CMake extensions)
+/build/
+
 # macOS
 .DS_Store
 

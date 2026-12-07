@@ -1,9 +1,4 @@
-import {
-  logMessage,
-  logError,
-  logErrorStr,
-  LogMessageType,
-} from "../../../../utils/logger";
+import { logMessage, logError, LogMessageType } from "../../../../utils/logger";
 import { databaseConfig } from "../config/database-params";
 import { IoTDBSession } from "./IoTDBSession"; // Ensure IoTDBSession is included in the build
 import { WebSocketWithId } from "../../../../utils/database-params";
@@ -21,6 +16,9 @@ import { toResponseFormat } from "../../../utils/transformations";
 export type Subscription = {
   vin: string;
   dataPoints: Set<string>;
+  // Per data point, the IoTDB timestamp of the last row sent (at first: the subscribe time).
+  // The next poll asks for the rows after it.
+  lastSentTimestamps: Map<string, number>;
   requestId: string;
   path: string;
   root: "absolute" | "relative";
@@ -83,7 +81,7 @@ export function getSubscriptionSimulator(
 export class SubscriptionSimulator {
   private intervalId: NodeJS.Timeout | null = null;
   private session: IoTDBSession;
-  private timeIntervalLowerLimit: number | undefined = undefined;
+  private pollRunning = false;
   private websocketToSubscriptionsMap: WebsocketToSubscriptionsMap = new Map();
   private readonly sendMessageToClient: (
     ws: WebSocketWithId,
@@ -172,7 +170,6 @@ export class SubscriptionSimulator {
       clearInterval(this.intervalId);
       this.intervalId = null;
     }
-    this.timeIntervalLowerLimit = undefined;
   }
 
   /**
@@ -201,6 +198,7 @@ export class SubscriptionSimulator {
       subscription = {
         vin: message.instance,
         dataPoints: new Set(),
+        lastSentTimestamps: new Map(),
         requestId: message.requestId,
         path: message.path,
         root: message.root,
@@ -235,6 +233,10 @@ export class SubscriptionSimulator {
     newDataPoints.forEach((dataPoint) =>
       subscription.dataPoints.add(dataPoint),
     );
+    const subscribeTime = Date.now();
+    subscription.lastSentTimestamps = new Map(
+      newDataPoints.map((dataPoint) => [dataPoint, subscribeTime]),
+    );
     this.websocketToSubscriptionsMap.set(wsOfNewSubscription, subscriptions);
 
     this.startSubscriptionListenerIfNeeded();
@@ -264,7 +266,6 @@ export class SubscriptionSimulator {
         databaseConfig.pollIntervalLenInSec * 1000,
       );
       this.intervalId.unref(); // Ensure timer doesn't keep the process alive
-      this.timeIntervalLowerLimit = Date.now();
       logMessage(
         `started timer: interval=${databaseConfig.pollIntervalLenInSec}s, websockets=${this.websocketToSubscriptionsMap.size}, subscriptions=${Array.from(this.websocketToSubscriptionsMap.values()).reduce((n, subs) => n + subs.length, 0)}`,
         LogMessageType.INFO,
@@ -390,7 +391,6 @@ export class SubscriptionSimulator {
     ) {
       clearInterval(this.intervalId);
       this.intervalId = null;
-      this.timeIntervalLowerLimit = undefined;
       logMessage("stopped timer: no active subscriptions", LogMessageType.INFO);
     }
   }
@@ -415,68 +415,66 @@ export class SubscriptionSimulator {
   }
 
   /**
-   * Notifies subscribed clients about changes on data points during the last time interval.
+   * Notifies subscribed clients about data points that changed since the last value sent to them.
    *
-   * Checks for each subscription if there has been a change on the related data point in the last time interval.
-   * For each change, it sends an update message for each client subscribed for this data point.
+   * For each subscription and data point, it asks for the latest row after the last row sent,
+   * so a row that becomes visible in IoTDB only after its timestamp (slow insert) is sent with
+   * the next poll instead of being missed. A tick is skipped while the previous poll still runs.
+   *
+   * Known limit: if two writes run at the same time and the later row becomes visible first,
+   * the earlier row is not sent.
    *
    * @returns void
    */
   private async notifyDatabaseChanges(): Promise<void> {
-    if (!this.timeIntervalLowerLimit) {
-      logErrorStr(
-        "time of last check is undefined. Cannot go for notifications.",
-      );
+    if (this.pollRunning) {
       return;
     }
-
-    const timeIntervalUpperLimit = Date.now();
-    for (const [
-      ws,
-      subscriptions,
-    ] of this.websocketToSubscriptionsMap.entries()) {
-      await Promise.all(
-        subscriptions.map(async (subscription) => {
-          const dataContentMessage = await this.checkForChanges(
-            subscription,
-            timeIntervalUpperLimit,
-          );
-          if (dataContentMessage) {
-            this.sendMessageToClient(ws, dataContentMessage);
-          }
-        }),
-      );
+    this.pollRunning = true;
+    try {
+      for (const [
+        ws,
+        subscriptions,
+      ] of this.websocketToSubscriptionsMap.entries()) {
+        await Promise.all(
+          subscriptions.map(async (subscription) => {
+            const dataContentMessage = await this.checkForChanges(subscription);
+            if (dataContentMessage) {
+              this.sendMessageToClient(ws, dataContentMessage);
+            }
+          }),
+        );
+      }
+    } finally {
+      this.pollRunning = false;
     }
-    this.timeIntervalLowerLimit = timeIntervalUpperLimit;
   }
 
   /**
-   * Checks for changes for the given vin in the last time interval.
-   * For each change it creates an update message for each client subscribed for this data point
-   * and returns the update message.
+   * Checks for changes of the subscribed data points since the last value sent for each of them.
+   * Creates an update message with the latest value per changed data point
+   * and records the row timestamps as last sent.
    *
    * @param subscription subscription containing the vin and data points to check for changes
-   * @param timeIntervalUpperLimit the upper limit of the time interval to be checked
    * @returns generated update message
    */
   private async checkForChanges(
     subscription: Subscription,
-    timeIntervalUpperLimit: number,
   ): Promise<DataContentMessage | undefined> {
     try {
-      const lower = this.timeIntervalLowerLimit;
-      if (lower === undefined) return undefined;
-
-      const result = await this.session.getDataPointsInWindow(
-        [...subscription.dataPoints],
+      const lastSentTimestamps = subscription.lastSentTimestamps;
+      const result = await this.session.getLatestDataPointsSince(
+        new Map(lastSentTimestamps),
         subscription.vin,
-        lower,
-        timeIntervalUpperLimit,
       );
 
       if (!result.success || result.dataPoints.length === 0) {
         return undefined;
       }
+
+      result.rowTimestamps.forEach((timestamp, dataPoint) =>
+        lastSentTimestamps.set(dataPoint, timestamp),
+      );
 
       logMessage(
         `Processed ${result.dataPoints.length} changes for id ${subscription.vin}`,

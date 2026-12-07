@@ -18,7 +18,7 @@ The handler now uses the **Node.js native IoTDB client** (`@iotdb/client`) as th
 - Encapsulates IoTDB session lifecycle (`open`, `close`).
 - Executes query/write operations for:
   - `getDataPoints`
-  - `getDataPointsInWindow` (polling window support)
+  - `getLatestDataPointsSince` (polling: latest row per data point after a given timestamp)
   - `setDataPoints`
 - Handles database creation via `createDatabaseIfNeeded`.
 - Uses explicit SQL dialect setup (`TREE`) when possible and logs fallback if unsupported.
@@ -28,14 +28,15 @@ The handler now uses the **Node.js native IoTDB client** (`@iotdb/client`) as th
 - Manages in-memory websocket subscriptions.
 - Owns timer lifecycle (start/stop polling interval).
 - Uses the **shared** `IoTDBSession` injected by `IoTDBHandler` (does not own/close the session).
-- Polls IoTDB using time windows and sends updates to subscribed clients.
+- Polls IoTDB per subscription and data point for rows after the last row sent, and sends updates to subscribed clients.
 
 ## Subscription Model
 
 Node client support for native topic consumer APIs is limited for our target stack, so subscription behavior is currently implemented with polling:
 
 - periodic interval from config (`IOTDB_POLL_INTERVAL_LEN_IN_SEC`)
-- checks datapoint changes in `(previous_timestamp, current_timestamp]`
+- per subscription and data point, checks for rows after the timestamp of the last row sent (at first: the subscribe time); a row that becomes visible in IoTDB later than its timestamp (slow insert) is sent with the next poll
+- skips a poll while the previous one still runs
 - sends data messages only when changes are found
 - unsubscribe and unsubscribe-client cleanup stop polling when no subscriptions remain
 
