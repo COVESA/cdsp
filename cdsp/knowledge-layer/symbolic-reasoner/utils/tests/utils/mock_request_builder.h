@@ -17,7 +17,8 @@ class MockRequestBuilder : public RequestBuilder {
     MOCK_METHOD(RequestBuilder&, setAcceptType, (const std::string& accept_type), (override));
     MOCK_METHOD(RequestBuilder&, setBody, (const std::string& body), (override));
     MOCK_METHOD(bool, sendRequest,
-                ((std::map<std::string, std::string> * headers), std::string* response_body),
+                ((std::map<std::string, std::string> * headers), std::string* response_body,
+                 int* status),
                 (override));
 };
 
