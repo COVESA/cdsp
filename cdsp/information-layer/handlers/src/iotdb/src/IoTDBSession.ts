@@ -209,20 +209,27 @@ export class IoTDBSession {
   }
 
   /**
-   * Queries all values for each given data point within the specified time window,
-   * along with any stored metadata, using the new @iotdb/client. Returns results
-   * in the canonical QueryResult shape, applying the same normalisation and
-   * timestamp injection as the legacy path.
+   * Queries, for each given data point, the latest row with a timestamp after the
+   * given one, along with its stored metadata. The value, its metadata and its
+   * `received` timestamp all come from that row.
+   *
+   * Besides the canonical QueryResult, it returns the row timestamp per data point
+   * (keyed like the input), so the caller can ask for the rows after it next time.
+   * Data points without such a row are left out.
    */
-  public async getDataPointsInWindow(
-    dataPoints: string[],
+  public async getLatestDataPointsSince(
+    afterTimestamps: Map<string, number>,
     vin: string,
-    lowerExclusive: number,
-    upperInclusive: number,
-  ): Promise<QueryResult> {
+  ): Promise<
+    | (Extract<QueryResult, { success: true }> & {
+        rowTimestamps: Map<string, number>;
+      })
+    | Extract<QueryResult, { success: false }>
+  > {
     const { databaseName, dataPointId } = databaseParams["VSS"];
     const latestDataPoints: Record<string, unknown> = {};
     const latestMetadata: Record<string, unknown> = {};
+    const rowTimestamps = new Map<string, number>();
     const safeVin = vin.replace(/'/g, "''");
 
     try {
@@ -230,24 +237,27 @@ export class IoTDBSession {
         await this.open();
       }
 
-      for (const dataPoint of dataPoints) {
+      for (const [dataPoint, afterExclusive] of afterTimestamps) {
         const metadataPoint = `${dataPoint}${METADATA_SUFFIX}`;
         const sql =
           `SELECT ${dataPoint},${metadataPoint}` +
           ` FROM ${databaseName}` +
           ` WHERE ${dataPointId} = '${safeVin}'` +
-          `   AND Time > ${lowerExclusive}` +
-          `   AND Time <= ${upperInclusive}` +
-          ` ORDER BY Time ASC`;
+          `   AND ${dataPoint} IS NOT NULL` +
+          `   AND Time > ${afterExclusive}` +
+          ` ORDER BY Time DESC LIMIT 1`;
 
         const dataSet = await this.session.executeQueryStatement(sql);
-        await this.drainDataSet(
+        const rowTimestamp = await this.drainDataSet(
           dataSet,
           databaseName,
           latestDataPoints,
           latestMetadata,
         );
         await dataSet.close();
+        if (rowTimestamp !== undefined) {
+          rowTimestamps.set(dataPoint, rowTimestamp);
+        }
       }
 
       return {
@@ -260,21 +270,27 @@ export class IoTDBSession {
           name,
           value,
         })),
+        rowTimestamps,
       };
     } catch (error: unknown) {
-      logError("IoTDB Session: Get DataPointsInWindow failed", error);
+      logError("IoTDB Session: getLatestDataPointsSince failed", error);
       const errMsg =
         error instanceof Error ? error.message : "Unknown database error";
       return { success: false, error: errMsg };
     }
   }
 
+  /**
+   * Reads all rows of the data set into the given records and returns the
+   * timestamp of the last row with a valid data point value (undefined if none).
+   */
   private async drainDataSet(
     dataSet: SessionDataSet,
     databaseName: string,
     latestDataPoints: Record<string, unknown>,
     latestMetadata: Record<string, unknown>,
-  ): Promise<void> {
+  ): Promise<number | undefined> {
+    let lastRowTimestamp: number | undefined;
     const columnNames = dataSet.getColumnNames();
     while (await dataSet.hasNext()) {
       const row = dataSet.next();
@@ -303,9 +319,11 @@ export class IoTDBSession {
             timestampMs,
             latestMetadata,
           );
+          lastRowTimestamp = timestampMs;
         }
       }
     }
+    return lastRowTimestamp;
   }
 
   private applyMetadataColumn(

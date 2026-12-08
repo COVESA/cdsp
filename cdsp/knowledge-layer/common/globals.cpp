@@ -9,7 +9,7 @@ bool IS_PROJECT_ROOT_SET = false;
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 std::string JSON_RPC_VERSION = "2.0";
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
-std::string USE_CASES_PATH = "/symbolic-reasoner/examples/use-case/rdfox_model/";
+std::string USE_CASES_PATH = "/symbolic-reasoner/examples/use-case/cqels_model/";
 }  // namespace
 
 /**

@@ -341,22 +341,97 @@ describe("IoTDBSession", () => {
     });
   });
 
-  describe("getDataPointsInWindow", () => {
+  describe("getLatestDataPointsSince", () => {
     test("opens session lazily when closed", async () => {
       const openSpy = jest.spyOn(session, "open");
       const dataSet = createMockDataSet([], []);
       mockSession.executeQueryStatement.mockResolvedValue(dataSet);
 
-      const result = await session.getDataPointsInWindow(
-        ["Vehicle_Speed"],
+      const result = await session.getLatestDataPointsSince(
+        new Map([["Vehicle_Speed", 1000]]),
         "VIN123",
-        1000,
-        2000,
       );
 
       expect(openSpy).toHaveBeenCalledTimes(1);
       expect(mockSession.executeQueryStatement).toHaveBeenCalledTimes(1);
       expect(result.success).toBe(true);
+    });
+
+    test("asks per data point for the latest row after its timestamp", async () => {
+      mockSession.executeQueryStatement.mockResolvedValue(
+        createMockDataSet([], []),
+      );
+
+      await session.getLatestDataPointsSince(
+        new Map([
+          ["Vehicle_Speed", 1000],
+          ["Vehicle_Angle", 2000],
+        ]),
+        "VIN123",
+      );
+
+      const sqls = mockSession.executeQueryStatement.mock.calls.map(
+        ([sql]) => sql as string,
+      );
+      expect(sqls).toHaveLength(2);
+      expect(sqls[0]).toContain("SELECT Vehicle_Speed,Vehicle_Speed_Metadata");
+      expect(sqls[0]).toContain("Vehicle_Speed IS NOT NULL");
+      expect(sqls[0]).toContain("Time > 1000");
+      expect(sqls[0]).toContain("ORDER BY Time DESC LIMIT 1");
+      expect(sqls[1]).toContain("Time > 2000");
+    });
+
+    test("returns value, metadata and received timestamp of the same row", async () => {
+      const columns = [
+        "root.vehicle.Vehicle_Speed",
+        "root.vehicle.Vehicle_Speed_Metadata",
+      ];
+      /* eslint-disable @typescript-eslint/naming-convention */
+      const row = createMockRow(1717414500456, {
+        "root.vehicle.Vehicle_Speed": 80,
+        "root.vehicle.Vehicle_Speed_Metadata":
+          '{"timestamps":{"generated":{"seconds":1700000000,"nanos":0}}}',
+      });
+      /* eslint-enable @typescript-eslint/naming-convention */
+      mockSession.executeQueryStatement
+        .mockResolvedValueOnce(createMockDataSet([row], columns))
+        .mockResolvedValueOnce(createMockDataSet([], []));
+
+      const result = await session.getLatestDataPointsSince(
+        new Map([
+          ["Vehicle_Speed", 1000],
+          ["Vehicle_Angle", 1000],
+        ]),
+        "VIN123",
+      );
+
+      if (!result.success) {
+        throw new Error(`Expected success, got error: ${result.error}`);
+      }
+      expect(result.dataPoints).toEqual([{ name: "Vehicle.Speed", value: 80 }]);
+      expect(result.metadata[0].value).toEqual({
+        timestamps: {
+          generated: { seconds: 1700000000, nanos: 0 },
+          received: { seconds: 1717414500, nanos: 456000000 },
+        },
+      });
+      // Only data points with a row get a timestamp.
+      expect(result.rowTimestamps).toEqual(
+        new Map([["Vehicle_Speed", 1717414500456]]),
+      );
+    });
+
+    test("returns failure when query execution throws", async () => {
+      mockSession.executeQueryStatement.mockRejectedValue(
+        new Error("query failed"),
+      );
+
+      const result = await session.getLatestDataPointsSince(
+        new Map([["Vehicle_Speed", 1000]]),
+        "VIN123",
+      );
+
+      expect(result).toEqual({ success: false, error: "query failed" });
     });
   });
 

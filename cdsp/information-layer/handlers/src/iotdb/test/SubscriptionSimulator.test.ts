@@ -65,10 +65,11 @@ describe("SubscriptionSimulator", () => {
       close: jest.fn().mockResolvedValue(undefined),
       isOpen: jest.fn().mockReturnValue(true),
       getDataPoints: jest.fn(),
-      getDataPointsInWindow: jest.fn().mockResolvedValue({
+      getLatestDataPointsSince: jest.fn().mockResolvedValue({
         success: true,
         dataPoints: [],
         metadata: [],
+        rowTimestamps: new Map(),
       }),
       setDataPoints: jest.fn(),
       createDatabaseIfNeeded: jest.fn().mockResolvedValue(undefined),
@@ -114,6 +115,7 @@ describe("SubscriptionSimulator", () => {
     const subscription = {
       vin: "VIN_1",
       dataPoints: new Set<string>(["datapoint1", "datapoint2"]),
+      lastSentTimestamps: new Map<string, number>(),
       requestId: "requestId1",
       path: "Vehicle_CurrentLocation",
       root: "relative" as const,
@@ -235,6 +237,7 @@ describe("SubscriptionSimulator", () => {
       subscriptions.push({
         vin: "VIN_1",
         dataPoints: new Set<string>(["datapoint3", "datapoint4"]),
+        lastSentTimestamps: new Map<string, number>(),
         requestId: "requestId2",
         path: "Vehicle_Speed",
         root: "relative" as const,
@@ -269,6 +272,7 @@ describe("SubscriptionSimulator", () => {
       subscriptions.push({
         vin: "VIN_1",
         dataPoints: new Set<string>(["datapoint1", "datapoint2"]),
+        lastSentTimestamps: new Map<string, number>(),
         requestId: "requestId3",
         path: "Vehicle_CurrentLocation",
         root: "relative" as const,
@@ -405,83 +409,142 @@ describe("SubscriptionSimulator", () => {
   });
 
   describe("notifyDatabaseChanges", () => {
-    test("timeIntervalUpperLimit and timeIntervalLowerLimit form a series", async () => {
-      simulator["timeIntervalLowerLimit"] = Date.now();
+    // Fake IoTDB: rows of one data point; a row is only returned once it is visible.
+    type Row = { timestamp: number; value: number; visible: boolean };
+    let rows: Row[];
+    let lastSent: Map<string, number>;
 
-      // Wait a little to ensure a time difference in the next call
-      await new Promise((resolve) => setTimeout(resolve, 10));
-
-      // Spy on `checkForChanges`
-      const timeIntervals: { lower: number; upper: number }[] = [];
-
+    beforeEach(() => {
+      rows = [];
+      lastSent = new Map([["Vehicle_Speed", 1000]]);
+      simulator["websocketToSubscriptionsMap"].set(mockWebSocket, [
+        {
+          vin: "VIN_1",
+          dataPoints: new Set<string>(["Vehicle_Speed"]),
+          lastSentTimestamps: lastSent,
+          requestId: "requestId1",
+          path: "Vehicle_Speed",
+          root: "relative",
+          format: "flat",
+        },
+      ]);
+      mockNewSession.getLatestDataPointsSince.mockImplementation(
+        async (afterTimestamps: Map<string, number>) => {
+          const after = afterTimestamps.get("Vehicle_Speed") ?? 0;
+          const latest = rows
+            .filter((row) => row.visible && row.timestamp > after)
+            .reduce<
+              Row | undefined
+            >((best, row) => (best && best.timestamp > row.timestamp ? best : row), undefined);
+          return {
+            success: true,
+            dataPoints: latest
+              ? [{ name: "Vehicle.Speed", value: latest.value }]
+              : [],
+            metadata: [],
+            rowTimestamps: latest
+              ? new Map([["Vehicle_Speed", latest.timestamp]])
+              : new Map(),
+          };
+        },
+      );
       (
-        jest.spyOn(simulator as any, "checkForChanges") as jest.Mock
-      ).mockImplementation((subscription: any, upperLimit: number) => {
-        const lowerLimit = simulator["timeIntervalLowerLimit"];
-        if (lowerLimit !== undefined) {
-          timeIntervals.push({
-            lower: lowerLimit, // Current lower limit
-            upper: upperLimit, // Passed upper limit
-          });
-        }
-        return Promise.resolve(undefined); // Simulate checkForChanges returning no updates
-      });
-
-      // First call
-      await (simulator as any).notifyDatabaseChanges();
-
-      // Wait a little to ensure a time difference in the next call
-      await new Promise((resolve) => setTimeout(resolve, 10));
-
-      // Second call
-      await (simulator as any).notifyDatabaseChanges();
-
-      // Assert that checkForChanges was called twice and time intervals are correct
-      expect((simulator as any).checkForChanges).toHaveBeenCalledTimes(2);
-
-      // Expect two interval records (one for each call)
-      expect(timeIntervals.length).toBe(2);
-
-      const { lower: lower1, upper: upper1 } = timeIntervals[0];
-      const { lower: lower2, upper: upper2 } = timeIntervals[1];
-
-      // Assertions
-      expect(upper1).toBeGreaterThan(lower1); // First interval: upper > lower
-      expect(upper2).toBeGreaterThan(lower2); // Second interval: upper > lower
-      expect(lower2).toBe(upper1); // Second interval's lower is the first interval's upper
+        simulator["createDataContentMessage"] as unknown as jest.Mock
+      ).mockImplementation(
+        (
+          instance: string,
+          dataPoints: Array<{ name: string; value: unknown }>,
+        ) =>
+          ({
+            type: "data",
+            instance,
+            data: dataPoints,
+          }) as unknown as DataContentMessage,
+      );
     });
 
-    test("calls sendMessageToClient if there is a matching subscription and update", async () => {
-      simulator["timeIntervalLowerLimit"] = Date.now();
-
-      // Mock checkForChanges to return an update message
-      jest.spyOn(simulator as any, "checkForChanges").mockResolvedValueOnce({
-        type: "data",
-        instance: "VIN_1",
-        schema: "Vehicle",
-        data: [
-          { "CurrentLocation.Latitude": 55, "CurrentLocation.Longitude": 66 },
-        ],
-      } as DataContentMessage);
-
-      // Call notifyDatabaseChanges
-      await (simulator as any).notifyDatabaseChanges();
-
-      // Assert that sendMessageToClient was called with the matching websocket and update message
-      expect(sendMessageToClientMock).toHaveBeenCalledWith(
-        { id: "ws1" }, // WebSocket in the subscription
-        expect.objectContaining({
-          instance: "VIN_1",
-          schema: "Vehicle",
-          type: "data",
-          data: [
-            {
-              "CurrentLocation.Latitude": 55,
-              "CurrentLocation.Longitude": 66,
-            },
-          ],
-        }),
+    const sentValues = (): unknown[] =>
+      sendMessageToClientMock.mock.calls.map(
+        ([, message]) =>
+          (message as { data: Array<{ value: unknown }> }).data[0].value,
       );
+
+    test("sends a row that becomes visible after the poll for its timestamp", async () => {
+      // Row written at 1100, but the insert is slow: not visible at the first poll.
+      rows.push({ timestamp: 1100, value: 100, visible: false });
+      await simulator["notifyDatabaseChanges"]();
+      expect(sendMessageToClientMock).not.toHaveBeenCalled();
+
+      rows[0].visible = true;
+      rows.push({ timestamp: 1300, value: -120, visible: false });
+      await simulator["notifyDatabaseChanges"]();
+      expect(sentValues()).toEqual([100]);
+
+      rows[1].visible = true;
+      await simulator["notifyDatabaseChanges"]();
+      expect(sentValues()).toEqual([100, -120]);
+      expect(lastSent.get("Vehicle_Speed")).toBe(1300);
+    });
+
+    test("does not send the same row twice", async () => {
+      rows.push({ timestamp: 1100, value: 100, visible: true });
+      await simulator["notifyDatabaseChanges"]();
+      await simulator["notifyDatabaseChanges"]();
+      expect(sentValues()).toEqual([100]);
+    });
+
+    test("does not send rows from before the subscription", async () => {
+      rows.push({ timestamp: 900, value: 1, visible: true });
+      await simulator["notifyDatabaseChanges"]();
+      expect(sendMessageToClientMock).not.toHaveBeenCalled();
+    });
+
+    test("subscribe starts the data points at the subscribe time", async () => {
+      const before = Date.now();
+      await simulator.subscribe(mockSubscribeMessageVIN2, mockWebSocket, [
+        "datapoint1",
+      ]);
+      const subscribedAt = simulator["websocketToSubscriptionsMap"]
+        .get(mockWebSocket)
+        ?.find((sub) => sub.vin === "VIN_2")
+        ?.lastSentTimestamps.get("datapoint1");
+      expect(subscribedAt).toBeGreaterThanOrEqual(before);
+      expect(subscribedAt).toBeLessThanOrEqual(Date.now());
+    });
+
+    test("skips a tick while the previous poll still runs", async () => {
+      let finishQuery: () => void = () => {};
+      mockNewSession.getLatestDataPointsSince.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishQuery = () =>
+              resolve({
+                success: true,
+                dataPoints: [],
+                metadata: [],
+                rowTimestamps: new Map(),
+              });
+          }),
+      );
+
+      const firstPoll = simulator["notifyDatabaseChanges"]();
+      await simulator["notifyDatabaseChanges"](); // returns at once
+      expect(mockNewSession.getLatestDataPointsSince).toHaveBeenCalledTimes(1);
+
+      finishQuery();
+      await firstPoll;
+      await simulator["notifyDatabaseChanges"]();
+      expect(mockNewSession.getLatestDataPointsSince).toHaveBeenCalledTimes(2);
+    });
+
+    test("keeps the last sent timestamp when the query fails", async () => {
+      mockNewSession.getLatestDataPointsSince.mockResolvedValueOnce({
+        success: false,
+        error: "query failed",
+      });
+      await simulator["notifyDatabaseChanges"]();
+      expect(lastSent.get("Vehicle_Speed")).toBe(1000);
+      expect(sendMessageToClientMock).not.toHaveBeenCalled();
     });
   });
 });
