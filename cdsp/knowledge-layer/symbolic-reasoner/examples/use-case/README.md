@@ -42,7 +42,7 @@ use-case/
     └── queries/output/             # CQELS-QL query (.cqels), also listed under rules
 ```
 
-The CQELS model runs the driving-style use case as one continuous query (`driving_style.cqels`) over two frames of the same vehicle in a 3 s window. It needs `"frames"` in the reasoner settings: with one observation per signal the query has to join the signals by time and reaches the join limit of CQELS, see the [CQELS server README](../../../../reasoner-services/cqels/README.md#limitations). The query reads the values on the frame node, not the member observations: joining each frame with its members also reaches the join limit with continuous real data (about 8 frames per second with 7 signals each), see [CQELS4J #140](https://github.com/cqels/CQELS4J/issues/140).
+The CQELS model runs the driving-style use case as one continuous query (`driving_style.cqels`) over two frames of the same vehicle in a 3 s window. It needs `"frames"` in the reasoner settings: with one observation per signal the query has to join the signals by time and reaches the join limit of CQELS, see the [CQELS server README](../../../../reasoner-services/cqels/README.md#limitations). The query reads the values on the frame node, not the member observations, so it joins only the two frames and stays far under the join limit.
 
 A frame of one moment, with invented values (the class triples of vehicle, chassis and steering wheel left out):
 

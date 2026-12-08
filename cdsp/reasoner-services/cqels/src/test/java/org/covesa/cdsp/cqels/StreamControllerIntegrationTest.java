@@ -1,6 +1,6 @@
 package org.covesa.cdsp.cqels;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -114,43 +114,36 @@ class StreamControllerIntegrationTest {
     }
 
     /**
-     * After one evaluation over the join cap of the engine (WindowedJoinCapExceeded), the engine
-     * gives no more results for the query, also for later data (CQELS4J issue 138). The results
-     * call reports this with 410 instead of 200 without rows, also on the next call. Other queries
-     * of the session keep working.
+     * An evaluation over the join cap of the engine is skipped and gives no rows, but the query
+     * keeps running: later data under the cap still gives results. The results call answers 200
+     * throughout.
      */
     @Test
-    void queryAfterAnEngineErrorAnswersGone() throws Exception {
+    void queryKeepsGivingResultsAfterAnEvaluationOverTheJoinCap() throws Exception {
         // The two patterns share no variable: one element with 400 + 400 triples gives
-        // 400 x 400 = 160000 bindings, over the cap of 100000
+        // 400 x 400 = 160000 bindings, over the cap of 100000. The filter uses both variables,
+        // so the engine cannot apply it before the join.
         String pairs = register("""
                 PREFIX ex: <http://ex.org/>
                 REGISTER QUERY Pairs AS
                 SELECT ?a ?b
                 FROM STREAM Signals [RANGE 3s]
-                WHERE { STREAM Signals { ?x ex:p ?a . ?y ex:q ?b . } FILTER(?a = 1 && ?b = 1) }
+                WHERE { STREAM Signals { ?x ex:p ?a . ?y ex:q ?b . } FILTER(?a + ?b = 2) }
                 """);
-        String speed = register(QUERY);
         StringBuilder large = new StringBuilder();
         for (int i = 1; i <= 400; i++) {
             large.append("<http://ex.org/x").append(i).append("> <http://ex.org/p> ").append(i).append(" .\n");
             large.append("<http://ex.org/y").append(i).append("> <http://ex.org/q> ").append(i).append(" .\n");
         }
+        // Matches the filter with a = 1 and b = 1, but the evaluation is over the cap
         push("2026-10-30T10:00:01.000Z", large.toString());
-        push("2026-10-30T10:00:21.000Z", "<http://ex.org/car1> <http://ex.org/speed> 100 .");
+        // Out of the window of the large element, matches with a = 5 and b = -3
+        push("2026-10-30T10:00:21.000Z",
+                "<http://ex.org/c1> <http://ex.org/p> 5 . <http://ex.org/c2> <http://ex.org/q> -3 .");
 
-        int status = 200;
-        for (int i = 0; i < 50 && status == 200; i++) { // the engine sees the element after the reorder tolerance
-            status = mvc.perform(get("/datastores/ds-stream/queries/" + pairs + "/results")).andReturn()
-                    .getResponse().getStatus();
-            Thread.sleep(100);
-        }
-        assertEquals(410, status);
-        String reason = mvc.perform(get("/datastores/ds-stream/queries/" + pairs + "/results"))
-                .andExpect(status().isGone()) // stays failed
-                .andReturn().getResponse().getContentAsString();
-        assertTrue(reason.contains("WindowedJoinCapExceeded"), reason);
-        assertTrue(awaitValue(speed, "100").contains("\"100\""), "the other query still gives results");
+        String all = awaitValue(pairs, "5");
+        assertTrue(all.contains("\"5\"") && all.contains("\"-3\""), all);
+        assertFalse(all.contains("\"1\""), "the evaluation over the cap gives no rows: " + all);
     }
 
     @Test

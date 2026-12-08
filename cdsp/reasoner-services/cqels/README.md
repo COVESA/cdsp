@@ -4,7 +4,7 @@ This folder contains the Java-based CQELS reasoner service. It runs as a Docker 
 
 ## Overview
 
-[CQELS](https://github.com/cqels/CQELS4J) is an open-source stream reasoner: continuous queries in CQELS-QL run over time windows of stream elements. The service wraps the `cqels-engine` library (version `2.0.0-alpha.22`, from the Maven repository `https://maven.cqels.org/releases`) in a Spring Boot REST server and provides:
+[CQELS](https://github.com/cqels/CQELS4J) is an open-source stream reasoner: continuous queries in CQELS-QL run over time windows of stream elements. The service wraps the `cqels-engine` library (version `2.0.0-alpha.23`, from the Maven repository `https://maven.cqels.org/releases`) in a Spring Boot REST server and provides:
 
 - one CQELS engine per datastore (session), with an in-memory store
 - static data (Turtle) and one-shot SPARQL SELECT queries on that store
@@ -95,12 +95,13 @@ Consequences:
 
 ## Limitations
 
-Limits of `cqels-engine` `2.0.0-alpha.22` that matter for CDSP:
+Limits of `cqels-engine` `2.0.0-alpha.23` that matter for CDSP:
 
 - **Aggregates need a newer element.** An aggregate over a `[RANGE]` window gives the result of a window only when a newer element arrives. The last window gives no result while no new data comes, for example when the vehicle stops sending. The reorder buffer does not change this.
-- **`LATENESS` only works on single-stream `[RANGE]` aggregates.** Joins and plain windowed SELECTs reject it, so the service uses its own reorder buffer.
-- **Windowed joins are limited to 100000 intermediate results.** The limit is counted before `FILTER`, and triple patterns that share no variable multiply. Over the limit the engine reports `WindowedJoinCapExceeded` and gives no more results for the query, also for later data far under the limit ([CQELS4J #138](https://github.com/cqels/CQELS4J/issues/138)). The service logs the error and `/results` returns `410` for that query; registering the query again in the same datastore reads the earlier elements again and can fail again, so only a new datastore helps. The limit can be changed with the JVM property `cqels.join.crossProductCap`. Queries that join many elements of one window, for example separate observations per signal matched by time, reach it at a few elements per second. The Knowledge Layer therefore groups the signals of one moment into one stream element (a frame) for CQELS, when the model configuration sets `frames`.
-- **Numbers come back as Java values.** For example, an `xsd:integer` input comes back as `xsd:long` and an `xsd:float` input as `xsd:double`. The value itself is unchanged.
+- **`LATENESS` only works on single-stream queries.** The service uses its own reorder buffer, which works for every query.
+- **Windowed joins are limited to 100000 intermediate results.** The limit is counted before `FILTER` (only a `FILTER` over the variables of one triple pattern is applied earlier), and triple patterns that share no variable multiply. An evaluation over the limit is skipped: that window gives no result, the query keeps running and later windows give their results. The engine logs a warning for the first skip of a query only. The limit can be changed with the JVM property `cqels.join.crossProductCap`. Queries that join many elements of one window, for example separate observations per signal matched by time, reach it at a few elements per second. The Knowledge Layer therefore groups the signals of one moment into one stream element (a frame) for CQELS, when the model configuration sets `frames`.
+- **Some engine errors still end a query**, for example the work limit for static patterns in a windowed query, or `OPTIONAL`, `UNION` and `FILTER EXISTS` over static patterns (see the CQELS4J release notes). The engine then gives no more results for the query. The service logs the error and `/results` returns `410` for that query; registering the query again in the same datastore reads the earlier elements again and can fail again, so only a new datastore helps.
+- **Numbers come back as Java values.** For example, an `xsd:integer` input comes back as `xsd:long` and an `xsd:float` input as `xsd:double`. The value itself is unchanged. Inside a query, arithmetic on `xsd:float` values gives `xsd:float`, so `STR()` of such a result has the short float form ([CQELS4J #139](https://github.com/cqels/CQELS4J/issues/139)).
 - Other limits of the engine (for example `xsd:dateTime` subtraction unbound) are listed in the CQELS4J issues.
 
 ## Design choices

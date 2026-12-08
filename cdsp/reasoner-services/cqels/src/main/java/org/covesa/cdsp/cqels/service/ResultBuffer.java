@@ -73,12 +73,11 @@ class ResultBuffer implements QueryResultListener<Map<String, Object>> {
     }
 
     /**
-     * Keeps the error of the query. After an error, the engine gives no more results
-     * for the query, also for later data, and does not tell it otherwise (CQELS4J
-     * issue 138).
+     * Keeps the error of the query. An error ends the query: the engine gives no more
+     * results for it, also for later data. An evaluation over the join cap is no
+     * error: the engine skips it and the query keeps running.
      *
-     * @param error the error the engine reports, for example
-     *              WindowedJoinCapExceeded
+     * @param error the error that ended the query
      */
     @Override
     public void onError(Throwable error) {

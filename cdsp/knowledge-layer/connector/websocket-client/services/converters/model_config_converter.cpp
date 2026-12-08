@@ -68,7 +68,8 @@ ReasonerSettings ModelConfigConverter::convertReasonerSettings(const ReasonerSet
     }
     if (!frames && inference_engine == InferenceEngineType::CQELS) {
         std::cout << " - Frames off: windowed joins over several signals can reach the CQELS "
-                     "join limit, see Limitations in the CQELS server README."
+                     "join limit, and windows over it give no result, see Limitations in the CQELS "
+                     "server README."
                   << std::endl;
     }
 
