@@ -63,6 +63,20 @@ The defaults are set in [`config/database-params.ts`](config/database-params.ts)
 > [!WARNING]
 > Do not commit `docker/.env`; it is not tracked in git.
 
+### Limit: one value per data point and poll
+
+With the default of 0.2 s, a subscriber gets at most 5 values per second of each data point. Faster signals are sampled: the latest value of each poll is sent, the others stay in IoTDB only. Measured with the Remotive Labs recording "Night drive to Luftkastellet" in the hello-world example, counting the rows written to IoTDB and the values a subscriber received:
+
+| Signal                     | Rows written per second | Values that reach a subscriber |
+| -------------------------- | ----------------------- | ------------------------------ |
+| Steering wheel angle, gear | about 40                | about 1 in 8                   |
+| Speed                      | about 25                | about 1 in 5                   |
+| Position, battery          | 1 or less               | all                            |
+
+The driving-style rules still find both steering swings of the recording, about 1.5 s after each swing. A short gear change can be missed completely.
+
+A shorter poll interval sends more values, but also more messages to the Knowledge Layer. With 0.05 s the Knowledge Layer received about 45 messages per second, handled 15 to 20, and its results came up to minutes late. Keep 0.2 s when the Knowledge Layer subscribes.
+
 ### Running
 
 The IoTDB handler is started by the Websocket-Server (see project root README).
